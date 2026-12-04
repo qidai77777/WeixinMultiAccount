@@ -1,0 +1,142 @@
+/* ============================================================
+   theme.css —— 色板（深色 / 浅色），组件只引用变量
+   ============================================================ */
+
+:root {
+    --font: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "JetBrains Mono", monospace;
+
+    --radius-xs: 6px;
+    --radius-sm: 8px;
+    --radius: 10px;
+    --radius-lg: 14px;
+
+    --tb-h: 48px;
+    --nav-w: 200px;
+
+    --tr: 140ms cubic-bezier(.4, 0, .2, 1);
+}
+
+/* ---------------- 深色（默认） ---------------- */
+html[data-theme="dark"] {
+    --bg: #15171b;
+    --bg-elev: #1a1d22;
+    --sidebar: #1d2025;
+    --panel: #1d2126;
+    --panel-2: #22262d;
+    --panel-3: #272c34;
+    --border: #2a2f37;
+    --border-soft: #23272e;
+    --border-strong: #343a44;
+
+    --text: #e7e9ee;
+    --text-2: #c2c7d0;
+    --muted: #8b929c;
+    --dim: #6a7280;
+
+    --accent: #8b9cff;
+    --accent-ink: #cfd6ff;
+    --accent-soft: rgba(124, 140, 255, .16);
+    --accent-soft-2: rgba(124, 140, 255, .24);
+
+    --green: #45c07a;
+    --green-soft: rgba(69, 192, 122, .14);
+    --amber: #e0a83c;
+    --amber-soft: rgba(224, 168, 60, .14);
+    --red: #e2685f;
+    --red-soft: rgba(226, 104, 95, .14);
+
+    --shadow: 0 10px 30px rgba(0, 0, 0, .38);
+    --shadow-sm: 0 2px 10px rgba(0, 0, 0, .22);
+
+    --avatar-bg: #22252a;
+    --avatar-ink: #d7dae1;
+    --scroll-thumb: #333941;
+}
+
+/* ---------------- 浅色 ---------------- */
+html[data-theme="light"] {
+    --bg: #f4f5f7;
+    --bg-elev: #ffffff;
+    --sidebar: #ffffff;
+    --panel: #ffffff;
+    --panel-2: #f7f8fa;
+    --panel-3: #eef0f4;
+    --border: #e3e6eb;
+    --border-soft: #ebeef2;
+    --border-strong: #d3d8e0;
+
+    --text: #1c1f24;
+    --text-2: #3d434c;
+    --muted: #6b7280;
+    --dim: #9aa1ab;
+
+    --accent: #5a6cff;
+    --accent-ink: #2c3ab0;
+    --accent-soft: rgba(90, 108, 255, .10);
+    --accent-soft-2: rgba(90, 108, 255, .18);
+
+    --green: #159c5b;
+    --green-soft: rgba(21, 156, 91, .10);
+    --amber: #b67611;
+    --amber-soft: rgba(182, 118, 17, .12);
+    --red: #cf4438;
+    --red-soft: rgba(207, 68, 56, .10);
+
+    --shadow: 0 12px 30px rgba(18, 24, 40, .10);
+    --shadow-sm: 0 2px 8px rgba(18, 24, 40, .06);
+
+    --avatar-bg: #f1f3f7;
+    --avatar-ink: #3c4250;
+    --scroll-thumb: #ccd2dc;
+}
+
+/* ---------------- 基础 ---------------- */
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    font-family: var(--font);
+    font-size: 13.5px;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    cursor: default;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+button {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+
+input:focus, select:focus, button:focus { outline: none; }
+
+svg { display: block; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--border-strong); background-clip: content-box; }
+
+[hidden] { display: none !important; }
