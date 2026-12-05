@@ -155,6 +155,6 @@ WeixinMultiAccount/
 
 ## 许可证
 
-当前仓库尚未附带开源许可证。公开发布前请根据你的发布方式补充 `LICENSE` 文件；如果不添加许可证，默认保留所有权利，其他人不能自由复制、修改或再分发。
+本项目使用 MIT License，详见 [`LICENSE`](LICENSE)。
 
 `src-tauri/assets/weixin.json` 中的部分微信适配规则标注了第三方作者，公开分发前请先确认授权并保留署名，详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。

@@ -3,6 +3,7 @@ name = "weixin-multi-account"
 version = "0.1.0"
 description = "微信多开 · 微信 4.x 多账号管理器"
 authors = ["WeixinMultiAccount"]
+license = "MIT"
 edition = "2021"
 rust-version = "1.77"
 
