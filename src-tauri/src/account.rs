@@ -360,6 +360,10 @@ pub fn weixin_pids(cfg: &SwConfig) -> Vec<u32> {
     }
 }
 
+/// 手动查杀：把当前所有微信实例的互斥体 + 配置句柄全部关掉（"打不开新窗口"时的兜底）。
+///
+/// 注意：这会把正在运行实例的配置文件句柄也一起关掉，只在用户手动触发时使用；
+/// 正常启动走 [`kill_for_launch`]，不会碰别的实例。
 pub fn kill_mutexes(cfg: &SwConfig) -> usize {
     let mut wildcards = weixin::list(&["mutex_handle_wildcards"]);
     wildcards.extend(weixin::list(&["config_handle_wildcards"]));
@@ -370,13 +374,90 @@ pub fn kill_mutexes(cfg: &SwConfig) -> usize {
     handle::kill_by_name(&pids, &wildcards, 5000)
 }
 
+fn exe_file_name(path: &str) -> String {
+    Path::new(path.trim())
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
+/// 本次要启动的可执行文件名（`Weixin.exe` / `Weixi1.exe`…）
+fn target_exe_name(cfg: &SwConfig, exe: Option<&str>) -> String {
+    match exe {
+        Some(e) if !e.trim().is_empty() => exe_file_name(e),
+        _ => {
+            let n = exe_file_name(&cfg.inst_path);
+            if n.is_empty() {
+                weixin::exe_name()
+            } else {
+                n
+            }
+        }
+    }
+}
+
+/// 运行中的进程里，镜像名和 `target_exe` 相同的那些（大小写不敏感）。
+fn same_exe_pids(pids: &[u32], target_exe: &str) -> Vec<u32> {
+    let target = target_exe.trim().to_ascii_lowercase();
+    if target.is_empty() {
+        return Vec::new();
+    }
+    pids.iter()
+        .copied()
+        .filter(|&pid| {
+            proc::image_path(pid)
+                .map(|p| exe_file_name(&p).to_ascii_lowercase() == target)
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
+/// 启动前的句柄清理 —— 按实例隔离，不误伤其它正在运行的实例。
+///
+/// - 全局共享锁 `lock.ini`：所有实例都会争同一把，仍对所有实例查杀（走免扫缓存）；
+/// - 实例私有句柄（实例互斥体 + 该实例自己的配置文件 `global_config` / `global_confiN`）：
+///   只对**同名 exe** 的旧进程查杀。不同实例的配置文件名、互斥体名各自带序号，本来就不冲突；
+///   把别的实例（比如刚登录好的原生 `Weixin.exe`）的 `global_config` 句柄强关掉毫无必要，
+///   还可能让它在写盘时丢登录态。
+pub fn kill_for_launch(cfg: &SwConfig, target_exe: &str) -> usize {
+    let all = weixin_pids(cfg);
+    if all.is_empty() {
+        return 0;
+    }
+    let mut shared: Vec<String> = Vec::new();
+    let mut scoped: Vec<String> = Vec::new();
+    for wc in weixin::list(&["mutex_handle_wildcards"])
+        .into_iter()
+        .chain(weixin::list(&["config_handle_wildcards"]))
+    {
+        if wc.eq_ignore_ascii_case("lock.ini") {
+            shared.push(wc);
+        } else {
+            scoped.push(wc);
+        }
+    }
+    let mut closed = 0;
+    if !shared.is_empty() {
+        closed += handle::kill_by_name(&all, &shared, 5000);
+    }
+    if !scoped.is_empty() {
+        let same = same_exe_pids(&all, target_exe);
+        if !same.is_empty() {
+            // 同名实例之前可能被登记进免扫缓存，这里必须绕开缓存现扫现关
+            closed += handle::kill_by_name_ex(&same, &scoped, 5000, false);
+        }
+    }
+    closed
+}
+
 // ==================== 启动 ====================
 
 /// 启动一个共存实例（内化"查杀互斥体 → 降权启动"）。
 pub fn launch_one(cfg: &SwConfig, exe: Option<&str>) -> AppResult<u32> {
     let pre = weixin_pids(cfg);
-    let n = kill_mutexes(cfg);
-    log::info!("[启动] 查杀互斥体 {n} 个");
+    let target = target_exe_name(cfg, exe);
+    let n = kill_for_launch(cfg, &target);
+    log::info!("[启动] {target}：查杀句柄 {n} 个（仅同名实例私有句柄 + 共享 lock.ini）");
     let path = match exe {
         Some(e) if !e.trim().is_empty() => {
             let dir = weixin::install_dir(&cfg.inst_path)
@@ -605,16 +686,36 @@ pub fn switch_window(runtime: &RuntimeMap, acc: &str) -> bool {
     woke || window::is_visible(rt.hwnd)
 }
 
-pub fn close_account(runtime: &RuntimeMap, acc: &str) -> bool {
+/// 关闭一个正在运行的账号。
+///
+/// 先走"温和退出"：给微信的顶层窗口投递系统关机/注销时才会收到的消息，让微信自己走退出
+/// 流程把登录态落盘（直接 `TerminateProcess` 会跳过这一步，下次登录容易要重新扫码/手机确认）；
+/// 几秒内没退才回退到强制结束。
+pub fn close_account(config: &Config, runtime: &RuntimeMap, acc: &str) -> bool {
     let rt = runtime.lock().ok().and_then(|g| g.get(acc).cloned());
     let Some(rt) = rt else { return false };
-    let ok = if rt.pid != 0 {
-        proc::terminate(rt.pid)
-    } else {
-        false
-    };
+    let pid = rt.pid;
+    let mut closed = false;
+    if pid != 0 {
+        let mut graceful = false;
+        if rt.hwnd != 0 && window::request_exit(rt.hwnd) {
+            graceful = proc::wait_exit(pid, 4);
+        }
+        if graceful {
+            closed = true;
+            config.log("INFO", format!("[退出] {acc} 已正常退出 pid={pid}"));
+        } else if proc::is_alive(pid) {
+            config.log(
+                "WARN",
+                format!("[退出] {acc} 未响应温和退出，改为强制结束 pid={pid}"),
+            );
+            closed = proc::terminate(pid);
+        } else {
+            closed = true;
+        }
+    }
     if let Ok(mut g) = runtime.lock() {
         g.remove(acc);
     }
-    ok
+    closed
 }

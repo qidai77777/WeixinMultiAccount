@@ -9,6 +9,7 @@ use tauri::State;
 use crate::account::{self, AccountView};
 use crate::config::{GlobalConfig, SwConfig};
 use crate::error::{AppError, AppResult};
+use crate::login_cfg;
 use crate::patch::cache::{self as patch_cache, ScanCtx};
 use crate::patch::service::{self as patch_service, ChannelInfo, PatchCtx};
 use crate::profile;
@@ -666,9 +667,18 @@ pub async fn login_accounts(
             }
         }
 
+        // 启动前：实例自己的登录配置丢了/被清空 → 用该账号的快照还原
+        for exe in &targets {
+            login_cfg::restore_for_instance(&config, &cfg, exe);
+        }
+
         let done = account::login(&cfg, &targets, &version, &runtime)?;
         if done == 0 {
             return Err(AppError::msg("没有成功打开登录窗口"));
+        }
+        // 登录流程结束后把各实例当前的登录配置记成账号快照
+        for exe in &targets {
+            login_cfg::backup_for_instance(&config, &cfg, exe);
         }
         config.log("INFO", format!("[登录] 成功打开 {done}/{count} 个账号登录窗"));
         Ok(done)
@@ -678,7 +688,12 @@ pub async fn login_accounts(
 
 #[tauri::command]
 pub fn quit_account(state: State<'_, AppState>, acc: String) -> bool {
-    account::close_account(&state.runtime, &acc)
+    let ok = account::close_account(&state.config, &state.runtime, &acc);
+    if ok {
+        let cfg = state.config.sw_config();
+        login_cfg::backup_after_exit(&state.config, &cfg, &acc);
+    }
+    ok
 }
 
 #[tauri::command]

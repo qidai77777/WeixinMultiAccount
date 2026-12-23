@@ -13,7 +13,7 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindow,
     IsWindowVisible, PostMessageW, SetWindowPos, ShowWindow, SWP_NOSIZE, SWP_SHOWWINDOW,
-    SW_MAXIMIZE, SW_RESTORE, WM_CLOSE,
+    SW_MAXIMIZE, SW_RESTORE, WM_CLOSE, WM_ENDSESSION, WM_QUERYENDSESSION,
 };
 
 use crate::util::{from_wide, glob_match};
@@ -451,6 +451,50 @@ pub fn close_windows(hwnds: &[Hwnd]) -> Vec<Hwnd> {
         .copied()
         .filter(|&h| h != 0 && is_window(h))
         .collect()
+}
+
+/// 请微信走"系统关机/注销"式的正常退出流程（落盘登录态）。
+///
+/// 微信 4.x 把 `WM_CLOSE` 当"最小化到托盘"处理，并不会真正退出；而系统关机/注销时发的
+/// `WM_QUERYENDSESSION` → `WM_ENDSESSION(TRUE)` 会触发它自己的退出流程。这里把这两条消息
+/// 依次投递给该进程的顶层窗口（不抢前台、不移动鼠标）。返回是否至少投递成功一个窗口。
+pub fn request_exit(hwnd: Hwnd) -> bool {
+    if hwnd == 0 || !is_window(hwnd) {
+        return false;
+    }
+    let pid = pid_of(hwnd);
+    let mut targets: Vec<Hwnd> = if pid != 0 {
+        windows_of_pid(pid)
+    } else {
+        Vec::new()
+    };
+    if !targets.contains(&hwnd) {
+        targets.push(hwnd);
+    }
+    let mut sent = false;
+    for &h in &targets {
+        if h != 0 && is_window(h) {
+            unsafe {
+                PostMessageW(h as HWND, WM_QUERYENDSESSION, 0, 0);
+            }
+            sent = true;
+        }
+    }
+    if !sent {
+        return false;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    if !is_window(hwnd) || (pid != 0 && !crate::win::proc::is_alive(pid)) {
+        return true; // 已经自己退了
+    }
+    for &h in &targets {
+        if h != 0 && is_window(h) {
+            unsafe {
+                PostMessageW(h as HWND, WM_ENDSESSION, 1, 0);
+            }
+        }
+    }
+    true
 }
 
 pub fn wait_close(hwnds: &[Hwnd], timeout_secs: u64) -> bool {

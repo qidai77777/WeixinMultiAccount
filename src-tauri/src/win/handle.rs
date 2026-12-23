@@ -69,18 +69,37 @@ pub fn clean_cache_size() -> usize {
 
 /// 找 + 关一步到位（先全部找完再统一关闭，避免关闭导致后续枚举失效）。
 pub fn kill_by_name(pids: &[u32], wildcards: &[String], budget_ms: u64) -> usize {
+    kill_by_name_ex(pids, wildcards, budget_ms, true)
+}
+
+/// 同 [`kill_by_name`]，`use_cache = false` 时不走"已知无互斥体 PID"缓存也不登记。
+///
+/// 用于"只清某个同名实例的私有句柄"：这类进程之前可能已被登记为干净（比如它作为别的
+/// 实例的 pre 进程被扫过），但它自己的实例互斥体/配置文件句柄还在，必须现扫现关。
+pub fn kill_by_name_ex(
+    pids: &[u32],
+    wildcards: &[String],
+    budget_ms: u64,
+    use_cache: bool,
+) -> usize {
     if pids.is_empty() || wildcards.is_empty() {
         return 0;
     }
     let cancel = AtomicBool::new(false);
-    let candidates = filter_clean(pids);
+    let candidates = if use_cache {
+        filter_clean(pids)
+    } else {
+        pids.to_vec()
+    };
     if candidates.is_empty() {
         return 0;
     }
     let found = find_handles(&candidates, wildcards, budget_ms, &cancel);
     let closed = close_handles(&found);
-    let cleaned: Vec<u32> = found.iter().map(|h| h.pid).collect();
-    mark_clean(&cleaned);
+    if use_cache {
+        let cleaned: Vec<u32> = found.iter().map(|h| h.pid).collect();
+        mark_clean(&cleaned);
+    }
     closed
 }
 

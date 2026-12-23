@@ -150,6 +150,23 @@ pub fn terminate(pid: u32) -> bool {
     }
 }
 
+/// 等进程自己退出（最多 `secs` 秒），返回是否已经退出。
+pub fn wait_exit(pid: u32, secs: u64) -> bool {
+    if pid == 0 {
+        return true;
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    loop {
+        if !is_alive(pid) {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// 本进程是否以管理员身份运行（结果缓存）
 pub fn is_elevated() -> bool {
     use std::sync::OnceLock;

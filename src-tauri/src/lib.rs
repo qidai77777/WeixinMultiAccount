@@ -6,12 +6,14 @@
 //! - `win`      进程、窗口、句柄、版本
 //! - `patch`    特征码、PE、规则、缓存、开关
 //! - `account`  账号扫描、登录、共存
+//! - `login_cfg` 登录配置快照（备份 / 还原）
 //! - `commands` 前端唯一入口
 
 mod account;
 mod commands;
 mod config;
 mod error;
+mod login_cfg;
 mod patch;
 #[cfg(test)]
 mod probe;
